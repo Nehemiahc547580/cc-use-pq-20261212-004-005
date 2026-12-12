@@ -8,10 +8,11 @@ import {app} from '../service/http.js';
 import {phases,stability,standard,trace,waterfall} from './trace.js';
 import {walk} from './journey.js';
 import {markdown} from './report.js';
+import {budget} from './budget.js';
 
 const manifest=JSON.parse(await readFile('dist/manifest.json','utf8'));
 const browser=await chromium.launch({args:['--no-sandbox','--disable-dev-shm-usage']});
-const chunkStages={journeys:'itinerary',offer:'offer',ticket:'offer','ticket-history':'history',station:'station',grid:'grid',handover:'handover',venue:'venue','load-detail':'load'};
+const chunkStages={journeys:'itinerary',offer:'offer',ticket:'offer','ticket-history':'history',station:'station',grid:'grid',handover:'handover',venue:'venue','load-detail':'load',turn:'turn'};
 const pathStages={
   '/api/train/morning':'itinerary',
   '/api/train/morning/choices':'offer',
@@ -61,6 +62,7 @@ async function visit(variant) {
     assert.deepEqual(errors,[]);
     assert.equal(measured.end.display.viewport,measured.end.display.content);
     return {buckets:phases(measured.requests),waterfall:waterfall(measured.requests),
+      requests:measured.requests,
       initial:measured.initial,runtime:measured.end.values,outcome:measured.result,layout};
   } finally {
     await context.close();
@@ -74,12 +76,24 @@ try {
   const split=await visit('split');
   assert.deepEqual(split.outcome,single.outcome);
   assert.ok(split.buckets.entry.script.wire<single.buckets.entry.script.wire*.7);
-  const report={chromium:browser.version(),standard,single,split};
+  // 冷入首页仅访问 /api/timetable，首屏总流量受限
+  const entryTotal=Object.values(split.buckets.entry).reduce((sum,cell)=>sum+cell.wire,0);
+  assert.ok(entryTotal<=10500,'首屏总流量 '+entryTotal+' 超出 10500');
+  assert.deepEqual(split.requests.filter(r=>r.phase==='entry'&&r.path.startsWith('/api')).map(r=>r.path),
+    ['/api/timetable']);
+  // 折返全流程按需块（构建清单原始字节）受限
+  const limits=budget(manifest);
+  assert.ok(limits.split.bytes<=6800);
+  assert.ok(limits.flow.bytes<=13200);
+  // 会话窗布局偏移与整页宽度
+  assert.ok(Math.max(single.layout,split.layout)<=.1);
+  const report={chromium:browser.version(),standard,single,split,limits};
   const folder=resolve(process.env.RAIL_REPORT??'dist/report');
   await mkdir(folder,{recursive:true});
   await writeFile(resolve(folder,'traffic.json'),JSON.stringify(report,null,2)+'\n');
   await writeFile(resolve(folder,'comparison.md'),markdown(report));
   console.log(JSON.stringify({single:single.buckets,split:split.buckets,
+    entryTotal,flowBytes:limits.flow.bytes,
     layout:[single.layout,split.layout],actualState:split.outcome.ticket.state,
     activity:split.outcome.ticket.activity,grid:split.outcome.grid.map(row=>row.free)},null,2));
 } finally {

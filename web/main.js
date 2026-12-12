@@ -57,11 +57,13 @@ async function open(kind,id,details) {
     station:()=>import('./station.js'),
     grid:()=>import('./grid.js'),
     venue:()=>import('./venue.js'),
+    turn:()=>import('./turn.js'),
   };
   try {
     const module=await loads[kind]();
     if(signal.aborted) return;
     if(kind==='venue') await module.showVenue(workspace,id,details,navigation);
+    else if(kind==='turn') await module.showTurn(workspace,id,navigation);
     else await module.render(workspace,id,navigation,details);
   } catch(error) {
     if(!signal.aborted) workspace.textContent=error.message;
@@ -71,6 +73,7 @@ async function open(kind,id,details) {
 results.replaceChildren(...table.map(row=>card(
   h(3,row.title),p(row.time+' · '+row.from+' 到 '+row.to),
   bar(button('查询与购票',()=>open('journeys',row.id),{'data-train':row.id}),
+    button('折返管理',()=>open('turn',row.id),{'data-turn-open':row.id,class:'alt'}),
     button('站台办理',()=>open('station',row.id),{'data-station-open':row.id,class:'alt'}),
     button('席位区段',()=>open('grid',row.id),{'data-grid-open':row.id,class:'alt'})),
 )));

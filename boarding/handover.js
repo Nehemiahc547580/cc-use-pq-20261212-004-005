@@ -1,8 +1,18 @@
-import {rule,stopTitle} from '../line/routes.js';
+import {rule,stopLabel} from '../line/routes.js';
 
-function pairing(train,id,tickets) {
-  const arrivals=tickets.filter(row=>row.span.through===id);
-  const departures=tickets.filter(row=>row.span.from===id);
+// 同一席位前后两次占用的接续停靠次序；折返站停驻把终点 pivot 与返程首站 pivot+1 视为同一场接续
+function meetingIndex(train,index,role) {
+  if(role==='end'&&train.turn&&index===train.turn.pivot+1) return train.turn.pivot;
+  return index;
+}
+export function meetsAt(train,ticket,index,role) {
+  const edge=role==='end'?ticket.span.b:ticket.span.a;
+  return edge===meetingIndex(train,index,role);
+}
+
+function pairing(train,index,tickets) {
+  const arrivals=tickets.filter(row=>meetsAt(train,row,index,'end'));
+  const departures=tickets.filter(row=>meetsAt(train,row,index,'start'));
   const reusable=[];
   for(const ending of arrivals) {
     for(const starting of departures) {
@@ -19,23 +29,25 @@ function pairing(train,id,tickets) {
   return reusable.sort((left,right)=>left.seat.localeCompare(right.seat));
 }
 
-export function handover(train,stop,all) {
-  const index=train.stations.findIndex(row=>row.id===stop);
-  rule(index>=0,'station','本车不停靠该站',404);
+export function handover(train,index,all) {
+  rule(Number.isInteger(index)&&index>=0&&index<train.stations.length,'station','本车不停靠该站',404);
   const tickets=all.filter(row=>row.state!=='cancelled'&&row.train===train.id);
   const remaining=tickets.filter(row=>row.span.a<index&&index<row.span.b).map(row=>({
     code:row.code,
     seat:row.seat,
-    destination:stopTitle(row.span.through),
+    destination:stopLabel(train,row.span.b),
     boarded:row.history.some(event=>event.kind==='board'),
   }));
-  const pairs=pairing(train,stop,tickets);
-  const requests=tickets.filter(row=>row.span.from===stop&&row.state==='booked'&&!pairs.some(pair=>pair.accepts===row.code))
-    .map(row=>({code:row.code,seat:row.seat,destination:stopTitle(row.span.through)}));
+  const pairs=pairing(train,index,tickets);
+  const requests=tickets.filter(row=>meetsAt(train,row,index,'start')&&row.state==='booked'&&
+      !pairs.some(pair=>pair.accepts===row.code))
+    .map(row=>({code:row.code,seat:row.seat,destination:stopLabel(train,row.span.b)}));
   return {
     train:train.id,
-    station:stop,
-    name:stopTitle(stop),
+    station:train.stations[index].id,
+    index,
+    name:stopLabel(train,index),
+    leg:train.stations[index].leg??'out',
     pairs,
     remaining,
     requests,
@@ -56,22 +68,24 @@ export function handoverText(data) {
   return lines.join('\n')+'\n';
 }
 
-export function beforeBoard(ticket,tickets) {
+// 同一席位上一段占用仍在途中时，接续旅客不得检票上车
+export function beforeBoard(ticket,tickets,train=null) {
   const previous=tickets.find(other=>other.code!==ticket.code &&
     other.state==='boarded' &&
     other.train===ticket.train &&
     other.seat===ticket.seat &&
-    other.span.through===ticket.span.from);
+    (train?meetsAt(train,other,ticket.span.a,'end'):other.span.b===ticket.span.a));
   rule(!previous,'seat_in_use','前一区段旅客尚未确认下车',409,{
     seat:ticket.seat,previous:previous?.code,
   });
 }
 
-export function boardable(rows,all) {
+export function boardable(rows,all,train=null) {
   return rows.map(row=>{
     const ticket=all.find(item=>item.code===row.code);
     const prior=all.find(other=>other.train===ticket.train&&other.seat===ticket.seat&&
-      other.state==='boarded'&&other.span.through===ticket.span.from);
+      other.state==='boarded'&&
+      (train?meetsAt(train,other,ticket.span.a,'end'):other.span.b===ticket.span.a));
     return {...row,previous:prior?.code??null};
   });
 }

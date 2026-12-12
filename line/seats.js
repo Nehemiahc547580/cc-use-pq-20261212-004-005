@@ -1,4 +1,4 @@
-import {rule,span} from './routes.js';
+import {rule,spanAt} from './routes.js';
 
 export const active=ticket=>['booked','boarded','arrived'].includes(ticket.state);
 export const overlap=(left,right)=>left.a<right.b && right.a<left.b;
@@ -26,10 +26,11 @@ export function assign(train,tickets,requested,seat,ignored=null) {
 export function grid(train,tickets) {
   return train.stations.slice(0,-1).map((stop,index)=>{
     const through=train.stations[index+1];
-    const selected=span(train,stop.id,through.id);
+    const selected=spanAt(train,index,index+1);
     const choices=seats(train,tickets,selected);
     return {
-      from:stop.id,through:through.id,title:selected.caption,
+      from:stop.id,through:through.id,fromIndex:index,throughIndex:index+1,
+      leg:stop.leg??'out',title:selected.caption,
       free:choices.filter(row=>row.open).length,total:choices.length,
       seats:choices,
     };

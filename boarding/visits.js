@@ -30,22 +30,27 @@ export function entitlement(train,journey,tickets,id,except) {
   return {id,title:selected.title,stop:selected.stop,used:null};
 }
 
-export function use(ticket,stop,at) {
+// 核销只允许在票据绑定的那一次具体停靠办理；容量由物理站点维度共享
+export function useAt(ticket,stopIndex,at) {
   rule(ticket.activity,'no_activity','这张票没有预留活动');
   rule(ticket.state==='arrived','not_arrived','旅客需要先确认在活动站下车');
-  rule(ticket.activity.stop===stop,'wrong_activity_stop','请到票面活动站核销');
+  rule(ticket.span.b===stopIndex,'wrong_activity_stop','本次停靠不是票面到站，不能核销');
+  rule(ticket.activity.stop===ticket.span.through,'wrong_activity_stop','请到票面活动站核销');
   rule(!ticket.activity.used,'already_used','该活动已经核销');
-  return {...ticket,activity:{...ticket.activity,used:{stop,at}}};
+  return {...ticket,activity:{...ticket.activity,used:{stop:ticket.activity.stop,at}}};
 }
 
-export function stationActivity(id,tickets,train) {
-  return activities.filter(row=>row.stop===id).map(row=>{
+// 站台页按具体停靠次序展示本场待核销；容量仍由物理站点维度共享
+export function stationActivity(index,tickets,train) {
+  const stop=train.stations[index];
+  return activities.filter(row=>row.stop===stop.id).map(row=>{
     const selected=tickets.filter(item=>item.state!=='cancelled'&&item.activity?.id===row.id);
     return {
       id:row.id,title:row.title,capacity:row.capacity,
       reserved:selected.length,
       used:selected.filter(item=>item.activity.used).length,
-      waiting:selected.filter(item=>item.train===train&&item.state==='arrived'&&!item.activity.used).map(item=>item.code),
+      waiting:selected.filter(item=>item.train===train.id&&item.span.b===index&&
+        item.state==='arrived'&&!item.activity.used).map(item=>item.code),
     };
   });
 }

@@ -36,12 +36,14 @@ function read(model,url) {
   const train=path.match(/^\/api\/train\/([a-z]+)(?:\/(choices|grid|station|flow|segment|handover))?$/);
   rule(train,'route','没有这个查询入口',404);
   const [,id,feature]=train;
-  if(feature==='choices') return model.choices(id,url.searchParams.get('from'),url.searchParams.get('through'),url.searchParams.get('existing'));
-  if(feature==='station') return model.station(id,url.searchParams.get('id'));
-  if(feature==='handover') return model.handover(id,url.searchParams.get('id'));
+  const params=url.searchParams;
+  if(feature==='choices') return model.choices(id,Object.fromEntries(params),null,params.get('existing'));
+  if(feature==='station') return model.station(id,params.get('index')??params.get('id'));
+  if(feature==='handover') return model.handover(id,params.get('index')??params.get('id'));
   if(feature==='grid') return model.grid(id);
   if(feature==='flow') return model.flow(id);
-  if(feature==='segment') return model.segment(id,url.searchParams.get('from'),url.searchParams.get('through'));
+  if(feature==='segment') return model.segment(id,
+    params.get('fromIndex')??params.get('from'),params.get('throughIndex')??params.get('through'));
   return model.route(id);
 }
 
@@ -68,6 +70,11 @@ export function app(model,root) {
       const url=new URL(request.url,'http://localhost');
       const path=url.pathname;
       if(request.method==='POST') {
+        const turn=path.match(/^\/api\/train\/([a-z]+)\/turn\/(enable|disable)$/);
+        if(turn) {
+          const data=model.turnChange(turn[2],request.headers['x-operation'],await body(request));
+          return json(response,data.reused?200:201,data);
+        }
         const route=path.match(/^\/api\/ticket\/(book|(r\d+)\/(move|cancel|board|arrive|use))$/);
         rule(route,'route','没有这个办理入口',404);
         const [,action,code,kind]=route;

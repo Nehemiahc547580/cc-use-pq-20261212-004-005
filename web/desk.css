@@ -1,6 +1,7 @@
 :root {font:16px/1.55 system-ui,sans-serif; color:#152f35; background:#edf6f4;
   --ink:#0a5755;--line:#b9d1cd;--paper:#fff}
 * {box-sizing:border-box}
+html,body {overflow-x:hidden;max-width:100%}
 body,h1,h2,h3,h4,p,ul {margin:0}
 header {background:#16383c;color:white;padding:1.4rem 0}
 header p {color:#c5dedb}
@@ -24,8 +25,8 @@ input,select {font:inherit;width:100%;min-width:0;padding:.4rem;border:1px solid
 .rows {list-style:none;padding:0}
 .rows li {padding:.45rem 0;border-bottom:1px solid var(--line)}
 .rows li:last-child {border-bottom:0}
-.matrix {overflow-x:auto;max-width:100%;margin:.65rem 0}
-.matrix table {border-collapse:collapse;background:white}
+.matrix {overflow-x:auto;max-width:100%;margin:.65rem 0;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.matrix table {border-collapse:collapse;background:white;width:max-content;max-width:none}
 .matrix td,.matrix th {padding:.4rem;border:1px solid var(--line);white-space:nowrap}
 .matrix td.free {background:#e3f3e6}
 .matrix td.used {background:#f5e5d5}
